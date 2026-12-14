@@ -1,0 +1,32 @@
+[project]
+name = "duckdb-scan-budget"
+version = "0.1.0.dev0"
+description = "Enforce per-query limits on Parquet row groups scanned and bytes read by DuckDB in CI."
+authors = [
+    { name = "Wes Hahn", email = "52631646+wesh92@users.noreply.github.com" },
+]
+keywords = ["duckdb", "parquet", "sql", "ci", "performance-regression", "row-group-pruning"]
+classifiers = [
+    "Development Status :: 1 - Planning",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Database",
+    "Topic :: Software Development :: Testing",
+    "Private :: Do Not Upload",
+]
+requires-python = ">=3.13"
+dependencies = [
+    "duckdb==2.0.1",
+]
+
+[project.urls]
+Repository = "https://github.com/wesh92/duckdb-scan-budget"
+Issues = "https://github.com/wesh92/duckdb-scan-budget/issues"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+]
