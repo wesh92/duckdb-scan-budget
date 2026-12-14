@@ -1,6 +1,8 @@
 [project]
 name = "duckdb-scan-budget"
 version = "0.1.0.dev0"
+license = "MIT"
+license-files = ["LICENSE"]
 description = "Enforce per-query limits on Parquet row groups scanned and bytes read by DuckDB in CI."
 authors = [
     { name = "Wes Hahn", email = "52631646+wesh92@users.noreply.github.com" },
