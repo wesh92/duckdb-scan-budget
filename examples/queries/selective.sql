@@ -1,0 +1,4 @@
+SELECT id, payload
+FROM events
+WHERE id BETWEEN 9000 AND 9007
+ORDER BY id;
