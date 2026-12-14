@@ -55,15 +55,21 @@ actual must be at or below its limit. Missing measurements are errors, not zeros
 - Use only trusted project SQL and inputs in isolated jobs without credentials or
   sensitive mounts. A fresh DuckDB connection is not a sandbox. Remote reads and
   S3 accounting are outside the contract.
-- [Measurements](docs/measurement.md) define the qualification readings.
-  GitHub Actions checks Windows, Ubuntu and an Arch Linux container; it uses
-  `bash ci/qualify.sh` to check both demo exit codes as well as the full suite
-  and Ruff checks. Qualify other runners before using the gate; do not bypass
-  the tests if the filesystem or engine reports different byte counts.
-- For fixture changes, generate candidates separately, compare full logical data,
-  group ranges and ordered query results, and review each SHA-256 before replacing
-  the pinned files. For engine changes, update the project pin, lock, version check
-  and manifest together; repeat the experiment and inspect raw profile paths.
+- [Measurements](docs/measurement.md) distinguish the two qualification checks.
+  The checked-in files must retain their exact SHA-256s, scan counters and demo
+  exit codes. Regeneration checks the full logical data, distinct group ranges,
+  ordered results and exact group counts. For each regenerated file, byte reads
+  must be positive integers and repeat exactly across three scans: sorted at or
+  below the example's 40,000-byte maximum, shuffled above it. The tested Windows
+  writer reproduced both pinned digests; the tested Linux writer did not.
+- GitHub Actions uses `bash ci/qualify.sh` on Windows, Ubuntu and an Arch Linux
+  container to check both demo exit codes, the full suite and Ruff. Qualify other
+  runners before using the gate.
+- Generate fixture candidates in a new directory outside `examples/fixtures`.
+  Compare full data, group ranges, ordered results and SHA-256s before proposing
+  a separate fixture review; regeneration does not promote a candidate. For
+  engine changes, update the project pin, lock, version check and manifest
+  together; repeat the experiment and inspect raw profile paths.
 - Review new observations against the sorted reference independently of limits.
   Keep both demo cases on the same reference and require a separate justification
   for changing a maximum. `check` never updates the manifest or the fixtures.

@@ -1,5 +1,6 @@
 import hashlib
 import json
+import tomllib
 from pathlib import Path
 
 import duckdb
@@ -24,6 +25,15 @@ def generate(folder):
 
 
 def test_signal(tmp_path):
+    manifest = Path(__file__).resolve().parents[1] / "examples/scan-budget.toml"
+    with manifest.open("rb") as source:
+        byte_limits = {
+            case["id"]: case["budgets"]["bytes_read"]["max"]
+            for case in tomllib.load(source)["queries"]
+        }
+    byte_limit = byte_limits["sorted"]
+    assert byte_limit == byte_limits["shuffled"]
+
     generate(tmp_path)
     layouts = ["sorted", "shuffled"]
     ranges = {}
@@ -41,7 +51,7 @@ def test_signal(tmp_path):
     assert len(ranges["sorted"]) == len(ranges["shuffled"]) == 16
     assert ranges["sorted"] != ranges["shuffled"]
     readings = {name: [] for name in layouts}
-    sizes = {name: [] for name in layouts}
+    byte_reads = {name: [] for name in layouts}
     for i, order in enumerate((layouts, layouts[::-1], layouts)):
         for name in order:
             profile = tmp_path / f"{name}{i}.json"
@@ -55,14 +65,18 @@ def test_signal(tmp_path):
                 data = json.loads(profile.read_bytes())
                 available = data["query"]["total_row_groups_to_scan"]
                 readings[name].append(data["query"]["total_row_groups_scanned"])
-                sizes[name].append(data["io"]["total_bytes_read"])
+                bytes_read = data["io"]["total_bytes_read"]
                 print(
                     f"Generated {name}: groups={readings[name][-1]}/{available} "
-                    f"bytes={sizes[name][-1]}"
+                    f"bytes={bytes_read}"
                 )
                 assert available == 16
+                assert type(bytes_read) is int and bytes_read > 0
+                byte_reads[name].append(bytes_read)
     assert readings == {"sorted": [1] * 3, "shuffled": [16] * 3}
-    assert sizes == {"sorted": [32869] * 3, "shuffled": [246854] * 3}
+    for name, trials in byte_reads.items():
+        assert trials == [trials[0]] * 3, f"{name}: inconsistent bytes read: {trials}"
+    assert byte_reads["sorted"][0] <= byte_limit < byte_reads["shuffled"][0]
 
 
 if __name__ == "__main__":
