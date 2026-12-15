@@ -1,0 +1,23 @@
+duckdb_version = "2.0.1"
+
+# Reviewed reference for both cases
+[[queries]]
+id = "sorted"
+sql = "queries/selective.sql"
+fixture = "fixtures/sorted.parquet"
+sha256 = "90ce0435e73c4c71c86b12950f8916d8620738509d971ed910fc28ba0650415d"
+relation = "events"
+[queries.budgets]
+row_groups = { baseline = 1, max = 2 }
+bytes_read = { baseline = 32869, max = 40000 }
+
+# Intentional negative control
+[[queries]]
+id = "shuffled"
+sql = "queries/selective.sql"
+fixture = "fixtures/shuffled.parquet"
+sha256 = "5742f61ac15ea8d7cdab9d895084261d81f97f7e38de0fae4c8eb0e8f56813bd"
+relation = "events"
+[queries.budgets]
+row_groups = { baseline = 1, max = 2 }
+bytes_read = { baseline = 32869, max = 40000 }

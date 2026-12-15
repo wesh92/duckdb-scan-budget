@@ -1,0 +1,63 @@
+name: Scan budget
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+env:
+  UV_PYTHON: '3.13.9'
+  UV_MANAGED_PYTHON: '1'
+
+jobs:
+  qualify:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: Windows
+            runner: windows-2025
+          - target: Ubuntu
+            runner: ubuntu-24.04
+          - target: Arch Linux
+            runner: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.13.6'
+          enable-cache: false
+      - name: Qualify native checkout
+        if: matrix.target != 'Arch Linux'
+        shell: bash
+        run: bash ci/qualify.sh
+      - name: Qualify Arch Linux without host mounts
+        if: matrix.target == 'Arch Linux'
+        shell: bash
+        env:
+          ARCH_IMAGE: docker.io/library/archlinux:base@sha256:0324bd70c1c4b19f8fbaf4e3e288445ca85fda2b511567e8696e6c395e6c6917
+        run: |
+          staging=$(mktemp -d)
+          git archive --format=tar --output="$staging/source.tar" HEAD
+          cp "$(command -v uv)" "$staging/uv"
+          docker pull --platform linux/amd64 "$ARCH_IMAGE"
+          tar -cf - -C "$staging" source.tar uv |
+            docker run --rm -i --platform linux/amd64 --user 65534:65534 \
+              --cap-drop=ALL --security-opt=no-new-privileges \
+              --env UV_PYTHON --env UV_MANAGED_PYTHON "$ARCH_IMAGE" bash -euo pipefail -c '
+                home=$(mktemp -d)
+                export HOME="$home" PATH="$home:$PATH"
+                cd "$home"
+                tar -xf -
+                mkdir source
+                tar -xf source.tar -C source
+                cd source
+                . /etc/os-release
+                printf "Container: %s (%s)\n" "$PRETTY_NAME" "$(uname -m)"
+                bash ci/qualify.sh
+              '
