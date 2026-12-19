@@ -1,0 +1,12 @@
+duckdb_version = "2.0.1"
+
+# Measure first, then review the proposed budgets before adding them.
+[[queries]]
+id = "sorted"
+sql = "queries/selective.sql"
+fixture = "fixtures/sorted.parquet"
+sha256 = "90ce0435e73c4c71c86b12950f8916d8620738509d971ed910fc28ba0650415d"
+relation = "events"
+[queries.assertions]
+expected_rows = 8
+min_row_groups = 1

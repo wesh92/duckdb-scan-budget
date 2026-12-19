@@ -47,3 +47,15 @@ def test_missing_or_stale(tmp_path):
     path.write_text('{"query":{"sql":"SELECT 2"}}')
     with pytest.raises(ValueError, match="profile"):
         read_profile(path, "SELECT 1")
+
+
+def test_requested_counters_for_bytes_only_case():
+    sorted_case, _ = load(MANIFEST)
+    case = replace(
+        sorted_case, budgets={"bytes_read": sorted_case.budgets["bytes_read"]}
+    )
+    default_rows, default_values = run(case)
+    rows, values = run(case, requested={"bytes_read", "row_groups"})
+    assert rows == default_rows
+    assert default_values == {"bytes_read": 32869}
+    assert values == {"bytes_read": 32869, "row_groups": 1}

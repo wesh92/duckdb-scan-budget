@@ -1,3 +1,7 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
 [project]
 name = "duckdb-scan-budget"
 version = "0.1.0.dev0"
@@ -23,12 +27,19 @@ dependencies = [
     "duckdb==2.0.1",
 ]
 
+[project.scripts]
+scan-budget = "scan_budget.cli:main"
+
 [project.urls]
 Repository = "https://github.com/wesh92/duckdb-scan-budget"
 Issues = "https://github.com/wesh92/duckdb-scan-budget/issues"
 
 [dependency-groups]
 dev = [
+    "jsonschema>=4.23.0",
     "pytest>=9.2.0",
     "ruff>=0.17.7",
 ]
+
+[tool.hatch.build.targets.wheel]
+packages = ["scan_budget"]

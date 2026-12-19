@@ -1,4 +1,5 @@
 import json
+from collections.abc import Iterable
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -19,7 +20,7 @@ def read_profile(path: Path, sql: str) -> dict:
     return profile
 
 
-def run(case: Case):
+def run(case: Case, *, requested: Iterable[str] | None = None):
     sql = verify(case)
     with TemporaryDirectory(prefix="scan-budget-") as folder:
         path = Path(folder) / "profile.json"
@@ -35,4 +36,6 @@ def run(case: Case):
             db.execute("SET profiling_output = ?", [str(path)])
             rows = db.execute(sql).fetchall()
             profile = read_profile(path, sql)
-            return rows, extract(profile, case.budgets)
+            return rows, extract(
+                profile, case.budgets if requested is None else sorted(requested)
+            )

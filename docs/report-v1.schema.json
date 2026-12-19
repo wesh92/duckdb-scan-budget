@@ -1,0 +1,187 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DuckDB Scan Budget report v1",
+  "description": "One report per dispatched check or measure invocation. Consumers must ignore unknown fields in v1. Removing fields or changing established types, units or semantics requires a new schema version.",
+  "type": "object",
+  "required": ["schema_version", "command", "duckdb_version", "exit_code", "summary", "errors", "cases"],
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "command": { "enum": ["check", "measure"] },
+    "duckdb_version": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Version of the installed DuckDB, independent of the report version."
+    },
+    "exit_code": {
+      "type": "integer",
+      "enum": [0, 1, 2],
+      "description": "Matches the process status: 2 for any error, otherwise 1 for any policy failure, otherwise 0."
+    },
+    "summary": {
+      "type": "object",
+      "required": ["passed", "measured", "failed", "errors"],
+      "properties": {
+        "passed": { "$ref": "#/$defs/count" },
+        "measured": {
+          "$ref": "#/$defs/count",
+          "description": "Number of cases with status measured. Assertion failures are counted only as failed."
+        },
+        "failed": { "$ref": "#/$defs/count" },
+        "errors": {
+          "$ref": "#/$defs/count",
+          "description": "Number of top-level diagnostics plus cases with status error."
+        }
+      }
+    },
+    "errors": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/diagnostic",
+        "properties": { "code": { "enum": ["manifest", "unknown_query"] } }
+      }
+    },
+    "cases": { "type": "array" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "command": { "const": "check" } } },
+      "then": {
+        "properties": {
+          "summary": { "properties": { "measured": { "const": 0 } } },
+          "cases": { "items": { "oneOf": [{ "$ref": "#/$defs/checkCase" }, { "$ref": "#/$defs/errorCase" }] } }
+        }
+      },
+      "else": {
+        "properties": {
+          "summary": { "properties": { "passed": { "const": 0 } } },
+          "cases": { "items": { "oneOf": [{ "$ref": "#/$defs/measureCase" }, { "$ref": "#/$defs/errorCase" }] } }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "errors": { "contains": { "properties": { "code": { "const": "manifest" } } } }
+        }
+      },
+      "then": {
+        "properties": {
+          "cases": { "maxItems": 0 },
+          "errors": { "maxItems": 1 }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "count": { "type": "integer", "minimum": 0 },
+    "diagnostic": {
+      "type": "object",
+      "required": ["code", "message"],
+      "properties": {
+        "code": { "enum": ["manifest", "unknown_query", "input", "sql", "profile"] },
+        "message": { "type": "string", "minLength": 1, "description": "Safe public diagnostic; do not use the message as a machine identifier." }
+      }
+    },
+    "metric": {
+      "type": "object",
+      "required": ["name", "unit", "actual"],
+      "properties": { "actual": { "$ref": "#/$defs/count" } },
+      "oneOf": [
+        { "properties": { "name": { "const": "bytes_read" }, "unit": { "const": "bytes" } } },
+        { "properties": { "name": { "const": "row_groups" }, "unit": { "const": "groups" } } }
+      ]
+    },
+    "checkMetric": {
+      "$ref": "#/$defs/metric",
+      "required": ["baseline", "delta", "limit", "passed"],
+      "properties": {
+        "baseline": { "$ref": "#/$defs/count" },
+        "delta": { "type": "integer", "description": "Signed: actual minus baseline." },
+        "limit": { "$ref": "#/$defs/count" },
+        "passed": { "type": "boolean", "description": "True when actual is at or below the limit." }
+      }
+    },
+    "proposal": {
+      "type": "object",
+      "required": ["baseline", "max"],
+      "properties": {
+        "baseline": { "$ref": "#/$defs/count" },
+        "max": { "$ref": "#/$defs/count" }
+      }
+    },
+    "measureMetric": {
+      "$ref": "#/$defs/metric",
+      "required": ["proposal"],
+      "properties": { "proposal": { "oneOf": [{ "$ref": "#/$defs/proposal" }, { "type": "null" }] } }
+    },
+    "assertion": {
+      "type": "object",
+      "description": "Rows are counted, not compared for equality of results. Row groups measure query-wide work, not fixture attribution.",
+      "required": ["name", "operator", "expected", "actual", "passed"],
+      "properties": {
+        "expected": { "$ref": "#/$defs/count" },
+        "actual": { "$ref": "#/$defs/count" },
+        "passed": { "type": "boolean" }
+      },
+      "oneOf": [
+        { "properties": { "name": { "const": "expected_rows" }, "operator": { "const": "eq" } } },
+        { "properties": { "name": { "const": "min_row_groups" }, "operator": { "const": "gte" } } }
+      ]
+    },
+    "case": {
+      "type": "object",
+      "required": ["id", "status", "row_count", "metrics", "assertions", "error"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "metrics": { "type": "array" },
+        "assertions": { "type": "array", "items": { "$ref": "#/$defs/assertion" } }
+      }
+    },
+    "observedCase": {
+      "$ref": "#/$defs/case",
+      "properties": {
+        "row_count": { "$ref": "#/$defs/count" },
+        "metrics": { "minItems": 1 },
+        "error": { "type": "null" }
+      }
+    },
+    "checkCase": {
+      "$ref": "#/$defs/observedCase",
+      "properties": {
+        "status": { "enum": ["pass", "fail"] },
+        "metrics": { "items": { "$ref": "#/$defs/checkMetric" } }
+      }
+    },
+    "measureCase": {
+      "$ref": "#/$defs/observedCase",
+      "properties": {
+        "status": { "enum": ["measured", "fail"] },
+        "metrics": { "items": { "$ref": "#/$defs/measureMetric" } }
+      },
+      "if": { "properties": { "status": { "const": "measured" } } },
+      "then": {
+        "properties": {
+          "metrics": { "items": { "properties": { "proposal": { "$ref": "#/$defs/proposal" } } } }
+        }
+      },
+      "else": {
+        "properties": {
+          "metrics": { "items": { "properties": { "proposal": { "type": "null" } } } }
+        }
+      }
+    },
+    "errorCase": {
+      "$ref": "#/$defs/case",
+      "properties": {
+        "status": { "const": "error" },
+        "row_count": { "type": "null" },
+        "metrics": { "maxItems": 0 },
+        "assertions": { "maxItems": 0 },
+        "error": {
+          "$ref": "#/$defs/diagnostic",
+          "properties": { "code": { "enum": ["input", "sql", "profile"] } }
+        }
+      }
+    }
+  }
+}

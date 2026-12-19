@@ -30,6 +30,40 @@ regenerated both pinned digests; the tested Linux wheel did not. Cross-reading
 the files on both targets showed that the byte counts follow the generated files,
 not the reader. The exact reason the Snappy output differs is unverified.
 
+## SQL-only regression on the pinned sorted file
+
+`examples/sql-regression.toml` uses the same sorted Parquet file, digest,
+`events` relation, and row-group budget for both queries (baseline 1, inclusive
+maximum 2). `direct` uses the original `BETWEEN` predicate; `cast_filter` casts
+`id` to `VARCHAR` before comparing it to the eight string literals. The SQL
+predicate is the only change to the workload.
+
+```bash
+uv run --locked python -m scan_budget check examples/sql-regression.toml --query direct
+uv run --locked python -m scan_budget check examples/sql-regression.toml --query cast_filter
+uv run --locked pytest -q -s tests/test_sql_regression.py
+```
+
+Each query returns the same ordered pairs (9000, 27000) through (9007, 27021).
+Both pass the workload assertions (exactly eight rows and at least one group).
+`direct` exits **0**; `cast_filter` is the negative control and exits **1** solely
+because it exceeds the group maximum. The assertions check cardinality and
+query-wide work; the test compares the actual result values separately.
+
+Observed on Windows x64 with DuckDB 2.0.1, in three trials alternating which
+query ran first and using a fresh connection and profile for every execution:
+
+| Trial order | Row groups (`direct` / `cast_filter`) | Bytes read (`direct` / `cast_filter`) |
+|---|---:|---:|
+| direct → cast_filter | 1 / 16 | 32,869 / 280,112 |
+| cast_filter → direct | 1 / 16 | 32,869 / 280,112 |
+| direct → cast_filter | 1 / 16 | 32,869 / 280,112 |
+
+The regression test requires one group for `direct` and more than two for
+`cast_filter`. Bytes are recorded for diagnosis, not budgeted or treated as a
+portable requirement. This observation applies to this predicate, file, and
+engine version; it does not imply that all casts defeat pruning.
+
 ## Immutable pinned scans
 
 The checked-in files are verified against these exact SHA-256s:
@@ -58,6 +92,45 @@ negative control exceeds both limits and exits **1**. Bytes are DuckDB's query
 I/O reads, not `query.total_bytes_scanned`, physical disk traffic, file size or
 result size. Available groups are context only. No operator counters are added.
 Qualify other runners against the same pinned contract before adoption.
+
+## Fixture-specific scan evidence
+
+**Deferred on DuckDB 2.0.1.** The JSON profile can identify the source of
+simple single-file scans, but it does not reliably tie positive row-group
+work to an exact file in a multi-file scan. In the `LIMIT 1` control, one
+`READ_PARQUET` operator lists both the unrelated file and the verified fixture
+in `extra_info["Filename(s)"]`, a display string. It reports one file read
+and positive `row_groups_scanned`, but the only returned row comes from the
+unrelated file. A filename appearing on an operator with positive work is
+therefore not proof that the named file did that work. A standalone
+metadata-only count did not write a profile; missing evidence is not zero work.
+
+Reproduce the sanitized operator shapes with the checked-in DuckDB pin using
+`uv run --locked pytest -q -s tests/test_scan_evidence.py tests/test_assertions.py`.
+The probe runs through the normal query and profile reader, using temporary
+copies of the pinned files. The labels below stand for exact paths in the
+controlled queries, not basenames; no SQL, raw profiles, absolute paths, or
+result values are printed.
+
+| Probe | Observed scan shape and row-group work |
+|---|---|
+| Intended view; alias/CTE | `PARQUET_SCAN`: fixture, 1 group |
+| Unrelated local file | `READ_PARQUET`: unrelated file, 16 groups |
+| Same basename in another directory | `READ_PARQUET`: other path, 16 groups |
+| Mixed `UNION ALL` | Two operators: fixture, 1 group; other path, 16 groups |
+| Mixed with the intended branch eliminated | Only the other path's scan remains, 16 groups |
+| Standalone metadata-only count | No profile written |
+| Eliminated filter | `EMPTY_RESULT`, no scan operator, 0 groups query-wide |
+| One multi-file operator with `LIMIT 1` | Both paths listed, one file read, positive groups not attributed to a path |
+
+`require_fixture_scan` remains an unknown manifest field, even when set to
+`false`. Report schema v1 supports two alternatives:
+`expected_rows` (exact result cardinality, not result
+correctness) and `min_row_groups` (an inclusive minimum over the whole query,
+not over the fixture). The digest checks the fixture bound to the view, not
+whether the SQL actually scans it. A different file can satisfy row-count and
+query-wide scan assertions. Test result values separately and review trusted
+SQL when fixture identity matters.
 
 ## Historical hosted CI qualification
 

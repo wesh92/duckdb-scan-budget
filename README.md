@@ -1,75 +1,60 @@
 # DuckDB scan budget
 
-Catch a Parquet layout regression even when the SQL still returns the right rows.
-The included query returns the same eight rows from two pinned files. Sorting by
-key lets DuckDB read one row group; shuffling makes it read all sixteen.
+Catch expensive DuckDB queries before they merge.
 
-## Run from the repository root
+A query can still return the right rows while reading far more data. Measure a
+trusted query, review its baseline and limits, then enforce the reviewed TOML
+policy in CI.
 
-Install uv and use the project's Python 3.13 pin. Both Parquet files are included.
-For a provider-neutral CI job, run these steps in order and stop on any failure:
+## Use it in your project
+
+Start with the [first-use guide](docs/adoption.md). It uses a locally built wheel
+in a clean Python 3.13 environment, with no source checkout in the consumer
+project. It walks through `measure`, baseline and limit review, and a
+provider-neutral CI check with a JSON report.
+
+## Try the two demos as a maintainer
+
+Both comparisons return the same eight ordered `(id, payload)` pairs: IDs 9000
+through 9007, with payload `3 * id`. These are the observed row-group counts for
+the pinned inputs and DuckDB 2.0.1:
+
+| Demo | Passing case | Intentional negative control |
+| --- | --- | --- |
+| [Parquet layout](examples/scan-budget.toml): same SQL, different layout | `sorted`: 1 group, exit 0 | `shuffled`: 16 groups, exit 1 |
+| [SQL regression](examples/sql-regression.toml): same sorted file, different predicate | `direct`: 1 group, exit 0 | `cast_filter`: 16 groups, exit 1 (row-group limit only) |
+
+From the repository root with uv and the project's Python 3.13 pin:
 
 ```sh
 uv sync --locked
-uv run --locked pytest -q
-uv run --locked ruff check .
-uv run --locked ruff format --check .
-uv run --locked python -m scan_budget check examples/scan-budget.toml --query sorted
+uv run --locked scan-budget check examples/scan-budget.toml --query sorted
+uv run --locked scan-budget check examples/sql-regression.toml --query direct
 ```
 
-Run the negative control separately (expected **exit 1**, already asserted in pytest):
+Run the negative controls separately; each is expected to exit **1**:
 
 ```sh
-uv run --locked python -m scan_budget check examples/scan-budget.toml --query shuffled
+uv run --locked scan-budget check examples/scan-budget.toml --query shuffled
+uv run --locked scan-budget check examples/sql-regression.toml --query cast_filter
 ```
 
-```text
-FAIL shuffled bytes_read (bytes) baseline=32869 actual=246854 delta=+213985 limit=40000
-FAIL shuffled row_groups (groups) baseline=1 actual=16 delta=+15 limit=2
-Queries: passed=0 failed=1 errors=0
-```
+Repeat `--query ID` to select several cases. Omitting it checks the entire
+manifest in order. **Each full demo intentionally exits 1** because it includes
+its negative control. In your project, exit **0** means pass, **1** is a budget
+or assertion failure, and **2** is an input, SQL, or measurement error. Errors
+take precedence over breaches; valid selected cases still run unless the
+manifest itself is invalid.
 
-Repeat `--query ID` to select several cases. Omit it to check every case once in
-manifest order (including the intentional failure in this demo). Exit **0** means
-all selected cases passed, **1** means a limit was exceeded, and **2** means an
-input, SQL or measurement error, including an empty or unknown selection. A bad
-manifest stops the run. Individual execution errors go to stderr and take precedence
-over breaches; other selected cases still run.
+## Maintainer qualification
 
-## Define a check
+`bash ci/qualify.sh` runs the demo controls, the isolated wheel smoke, the tests
+and Ruff. GitHub Actions runs it on Windows, Ubuntu, and a digest-pinned Arch
+Linux container. See [measurement and regeneration](docs/measurement.md) for
+exact pinned readings and how to qualify a fixture or engine change without
+replacing checked-in files or relaxing limits. These demos do not establish a
+portable byte count for a new workload or a guarantee about other predicates.
 
-Copy [the example manifest](examples/scan-budget.toml). Set `duckdb_version` to
-`2.0.1`. Each `[[queries]]` needs a unique `id`, a UTF-8 `sql` file containing one
-SELECT, a local Parquet `fixture`, its `sha256`, and a simple `relation` identifier
-used by the SQL. Both paths are relative to the manifest; URLs and globs are not
-supported. Use small result sets: the runner fetches all rows before reading the
-query profile. It checks work, not result correctness; test expected rows separately.
-
-In `[queries.budgets]` configure `row_groups`, `bytes_read`, or both. Each requires
-nonnegative integers `baseline` (reviewed measurement) and `max` (inclusive limit).
-Delta is actual minus baseline in the same units. An increase can pass; **every**
-actual must be at or below its limit. Missing measurements are errors, not zeros.
-
-## Reproducibility and review
-
-- Use only trusted project SQL and inputs in isolated jobs without credentials or
-  sensitive mounts. A fresh DuckDB connection is not a sandbox. Remote reads and
-  S3 accounting are outside the contract.
-- [Measurements](docs/measurement.md) distinguish the two qualification checks.
-  The checked-in files must retain their exact SHA-256s, scan counters and demo
-  exit codes. Regeneration checks the full logical data, distinct group ranges,
-  ordered results and exact group counts. For each regenerated file, byte reads
-  must be positive integers and repeat exactly across three scans: sorted at or
-  below the example's 40,000-byte maximum, shuffled above it. The tested Windows
-  writer reproduced both pinned digests; the tested Linux writer did not.
-- GitHub Actions uses `bash ci/qualify.sh` on Windows, Ubuntu and an Arch Linux
-  container to check both demo exit codes, the full suite and Ruff. Qualify other
-  runners before using the gate.
-- Generate fixture candidates in a new directory outside `examples/fixtures`.
-  Compare full data, group ranges, ordered results and SHA-256s before proposing
-  a separate fixture review; regeneration does not promote a candidate. For
-  engine changes, update the project pin, lock, version check and manifest
-  together; repeat the experiment and inspect raw profile paths.
-- Review new observations against the sorted reference independently of limits.
-  Keep both demo cases on the same reference and require a separate justification
-  for changing a maximum. `check` never updates the manifest or the fixtures.
+Run only trusted SQL and fixtures in isolated jobs without credentials or
+sensitive mounts. DuckDB's fresh connection is not a sandbox. Test result
+correctness separately; scan counters and row counts do not prove it.

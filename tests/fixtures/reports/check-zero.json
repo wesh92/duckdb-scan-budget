@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "command": "check",
+  "duckdb_version": "2.0.1",
+  "exit_code": 0,
+  "summary": {
+    "passed": 1,
+    "measured": 0,
+    "failed": 0,
+    "errors": 0
+  },
+  "errors": [],
+  "cases": [
+    {"id": "sorted", "status": "pass", "row_count": 1, "metrics": [{"name": "bytes_read", "unit": "bytes", "actual": 0, "baseline": 32869, "delta": -32869, "limit": 40000, "passed": true}, {"name": "row_groups", "unit": "groups", "actual": 0, "baseline": 1, "delta": -1, "limit": 2, "passed": true}], "assertions": [], "error": null}
+  ]
+}

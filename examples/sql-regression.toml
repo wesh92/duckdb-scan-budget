@@ -1,0 +1,26 @@
+duckdb_version = "2.0.1"
+
+[[queries]]
+id = "direct"
+sql = "queries/selective.sql"
+fixture = "fixtures/sorted.parquet"
+sha256 = "90ce0435e73c4c71c86b12950f8916d8620738509d971ed910fc28ba0650415d"
+relation = "events"
+[queries.budgets]
+row_groups = { baseline = 1, max = 2 }
+[queries.assertions]
+expected_rows = 8
+min_row_groups = 1
+
+# Intentional negative control: only the SQL predicate changes.
+[[queries]]
+id = "cast_filter"
+sql = "queries/cast-filter.sql"
+fixture = "fixtures/sorted.parquet"
+sha256 = "90ce0435e73c4c71c86b12950f8916d8620738509d971ed910fc28ba0650415d"
+relation = "events"
+[queries.budgets]
+row_groups = { baseline = 1, max = 2 }
+[queries.assertions]
+expected_rows = 8
+min_row_groups = 1

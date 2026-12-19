@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "command": "measure",
+  "duckdb_version": "2.0.1",
+  "exit_code": 2,
+  "summary": {
+    "passed": 0,
+    "measured": 0,
+    "failed": 0,
+    "errors": 1
+  },
+  "errors": [],
+  "cases": [
+    {"id": "sorted", "status": "error", "row_count": null, "metrics": [], "assertions": [], "error": {"code": "profile", "message": "Could not obtain a valid scan measurement."}}
+  ]
+}

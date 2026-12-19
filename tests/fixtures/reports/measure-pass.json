@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "command": "measure",
+  "duckdb_version": "2.0.1",
+  "exit_code": 0,
+  "summary": {
+    "passed": 0,
+    "measured": 1,
+    "failed": 0,
+    "errors": 0
+  },
+  "errors": [],
+  "cases": [
+    {"id": "sorted", "status": "measured", "row_count": 8, "metrics": [{"name": "bytes_read", "unit": "bytes", "actual": 32869, "proposal": {"baseline": 32869, "max": 33198}}, {"name": "row_groups", "unit": "groups", "actual": 1, "proposal": {"baseline": 1, "max": 2}}], "assertions": [{"name": "expected_rows", "operator": "eq", "expected": 8, "actual": 8, "passed": true}, {"name": "min_row_groups", "operator": "gte", "expected": 1, "actual": 1, "passed": true}], "error": null}
+  ]
+}
